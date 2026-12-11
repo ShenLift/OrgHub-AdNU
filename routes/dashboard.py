@@ -4,7 +4,7 @@ from    utils.decorators        import org_admin_required, approved_org_required
 from    services.org_service    import OrgService
 from    services.order_service  import OrderService
 from    extensions              import db
-from    models                  import User, Organization, Product, Announcement, PageView, Order, OrgMembership, Events
+from    models                  import User, Organization, Product, Announcement, PageView, Order, OrgMembership, Event
 from    datetime                import datetime
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
