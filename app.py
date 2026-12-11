@@ -8,13 +8,19 @@ from routes import register_blueprints
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
-    migrate = Migrate(app, db)
 
     db.init_app(app)
     bcrypt.init_app(app)
+    migrate = Migrate(app, db)
 
     register_blueprints(app)
     register_cli_commands(app)
+
+    with app.app_context():
+        try:
+            db.create_all()
+        except Exception as e:
+            print(f"Database table creation skipped/failed: {e}")
 
     return app
 
@@ -36,7 +42,4 @@ def register_cli_commands(app):
 app = create_app()
 
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
-
     app.run(debug=True)
