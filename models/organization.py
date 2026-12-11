@@ -26,6 +26,7 @@ class Organization(db.Model):
     status = db.Column(db.String(20), nullable=False, default=STATUS_PENDING)
     adviser_name = db.Column(db.String(150), nullable=True)
     contact_email = db.Column(db.String(120), nullable=True)
+    contact_phone = db.Column(db.String(20), nullable=True)
     registration_notes = db.Column(db.Text, nullable=True)
     proof_document_url = db.Column(db.String(255), nullable=True)
     submitted_at = db.Column(db.DateTime, default=datetime.utcnow)

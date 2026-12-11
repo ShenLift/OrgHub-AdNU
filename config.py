@@ -19,6 +19,16 @@ class Config:
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    MYSQL_HOST = os.getenv("MYSQL_HOST", "")
+    
+    if "aivencloud" in MYSQL_HOST:
+        SQLALCHEMY_ENGINE_OPTIONS = {
+            "connect_args": {
+                "ssl": {
+                    "ca": os.path.join(os.path.dirname(__file__), "ca.pem")
+                }
+            }
+        }
 
 # import os
 # from dotenv import load_dotenv
