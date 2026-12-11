@@ -399,6 +399,25 @@ class OrgApprovalWorkflowTestCase(unittest.TestCase):
         self.assertIn(b"Campus Tournament 2026", self.client.get("/").data)
         self.assertIn(b"Campus Tournament 2026", self.client.get("/org/gaming-guild").data)
 
+    def test_aiven_url_normalization_and_sync_db_cli(self):
+        import os
+        from unittest.mock import patch
+        from config import _build_database_config
+
+        with patch.dict(
+            os.environ,
+            {"DATABASE_URL": "mysql://avnadmin:secret@example.aivencloud.com:11937/defaultdb?ssl-mode=REQUIRED"},
+            clear=False,
+        ):
+            uri, opts = _build_database_config()
+            self.assertEqual(uri, "mysql+pymysql://avnadmin:secret@example.aivencloud.com:11937/defaultdb")
+            self.assertEqual(opts, {"connect_args": {"ssl": {}}})
+
+        runner = self.app.test_cli_runner()
+        res = runner.invoke(args=["sync-db"])
+        self.assertEqual(res.exit_code, 0)
+        self.assertIn("Database schema is up to date.", res.output)
+
 
 if __name__ == "__main__":
     unittest.main()
