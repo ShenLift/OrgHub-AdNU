@@ -1,0 +1,101 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_content %}
+<div class="dash-header" style="margin-bottom: 1.5rem;">
+    <h1>Manage Campus Events</h1>
+    <p style="color: #666;">Post upcoming events to the OrgHub calendar or request moderator deletion for cancelled events.</p>
+</div>
+
+<!-- CREATE EVENT FORM -->
+<div style="background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px;">
+    <h2 style="margin-top: 0; color: #003366; margin-bottom: 15px;">Post New Event</h2>
+    <form action="{{ url_for('dashboard.create_event') }}" method="POST">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+            <div>
+                <label style="display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px;">Event Title *</label>
+                <input type="text" name="title" placeholder="e.g., General Assembly 2026" required style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+            </div>
+            <div>
+                <label style="display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px;">Venue / Location</label>
+                <input type="text" name="location" placeholder="e.g., Arrupe Convention Hall" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+            <div>
+                <label style="display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px;">Start Date & Time *</label>
+                <input type="datetime-local" name="start_datetime" required style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+            </div>
+            <div>
+                <label style="display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px;">End Date & Time *</label>
+                <input type="datetime-local" name="end_datetime" required style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+            </div>
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label style="display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px;">Event Description</label>
+            <textarea name="description" rows="3" placeholder="Share event details, agenda, or requirements..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;"></textarea>
+        </div>
+
+        <button type="submit" style="background: #003366; color: white; padding: 10px 20px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+            + Add Event to Calendar
+        </button>
+    </form>
+</div>
+
+<!-- ORGANIZATION EVENTS LIST -->
+<div style="background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+    <h2 style="margin-top: 0; color: #003366; margin-bottom: 15px;">Your Posted Events ({{ events|length }})</h2>
+
+    {% if events %}
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                <thead>
+                    <tr style="border-bottom: 2px solid #e5e7eb;">
+                        <th style="padding: 12px;">Event</th>
+                        <th style="padding: 12px;">Venue</th>
+                        <th style="padding: 12px;">Schedule</th>
+                        <th style="padding: 12px;">Moderation / Deletion</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ev in events %}
+                    <tr style="border-bottom: 1px solid #f3f4f6;">
+                        <td style="padding: 12px;">
+                            <strong style="color: #003366;">{{ ev.title }}</strong>
+                            {% if ev.description %}
+                                <p style="margin: 4px 0 0; font-size: 13px; color: #666;">{{ ev.description }}</p>
+                            {% endif %}
+                        </td>
+                        <td style="padding: 12px; color: #4b5563;">{{ ev.location or 'TBA' }}</td>
+                        <td style="padding: 12px; font-size: 13px; color: #374151;">
+                            <div><strong>Start:</strong> {{ ev.start_datetime.strftime('%b %d, %Y %I:%M %p') }}</div>
+                            <div><strong>End:</strong> {{ ev.end_datetime.strftime('%b %d, %Y %I:%M %p') }}</div>
+                        </td>
+                        <td style="padding: 12px;">
+                            {% if ev.deletion_requested %}
+                                <span style="display: inline-block; background: #fef3c7; color: #92400e; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;">
+                                    ⏳ Deletion Notice Pending Review
+                                </span>
+                                <div style="font-size: 12px; color: #6b7280; margin-top: 4px;">
+                                    Reason: "{{ ev.deletion_reason }}"
+                                </div>
+                            {% else %}
+                                <form action="{{ url_for('dashboard.request_event_deletion', event_id=ev.id) }}" method="POST" style="display: flex; gap: 6px; align-items: center;">
+                                    <input type="text" name="reason" placeholder="Reason for deletion..." required style="padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 13px; width: 180px;">
+                                    <button type="submit" style="background: #dc2626; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                                        Request Deletion
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p style="color: #6b7280;">Your organization hasn't posted any events yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

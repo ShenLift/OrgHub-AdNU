@@ -10,6 +10,8 @@ class Organization(db.Model):
     VALID_STATUSES = (STATUS_PENDING, STATUS_APPROVED, STATUS_REJECTED)
     VALID_CATEGORIES = ('curricular', 'extra-curricular', 'department')
 
+    events = db.relationship('Event', backref='organization', lazy=True, cascade="all, delete-orphan")
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.user_id'), nullable=False)
     
@@ -90,3 +92,19 @@ class OrgMembership(db.Model):
     joined_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     user = db.relationship('User', backref=db.backref('memberships', lazy=True, cascade="all, delete-orphan"))
+    
+class Event(db.Model):
+    __tablename__ = 'events'
+    id = db.Column(db.Integer, primary_key=True)
+    org_id = db.Column(db.Integer, db.ForeignKey('organizations.id'), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    location = db.Column(db.String(200), nullable=True)
+    start_datetime = db.Column(db.DateTime, nullable=False)
+    end_datetime = db.Column(db.DateTime, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    # Deletion Notice fields for Moderators
+    deletion_requested = db.Column(db.Boolean, default=False, nullable=False)
+    deletion_reason = db.Column(db.Text, nullable=True)
+    deletion_requested_at = db.Column(db.DateTime, nullable=True)

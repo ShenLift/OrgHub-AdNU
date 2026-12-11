@@ -1,7 +1,8 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
-from utils.decorators import moderator_required
-from services.org_service import OrgService
-from models import Organization, Announcement
+from flask                  import Blueprint, render_template, request, redirect, url_for, flash, session
+from utils.decorators       import moderator_required
+from services.org_service   import OrgService
+from models                 import Organization, Announcement, Event
+from extensions             import db
 
 moderation_bp = Blueprint("moderation", __name__, url_prefix="/moderation")
 
@@ -10,19 +11,27 @@ moderation_bp = Blueprint("moderation", __name__, url_prefix="/moderation")
 @moderator_required
 def index():
     active_section = request.args.get("section", "orgs")
-    if active_section not in ("orgs", "announcements"):
+    if active_section not in ("orgs", "announcements", "events"):
         active_section = "orgs"
 
+    deletion_events = (
+        Event.query.filter_by(deletion_requested=True)
+        .order_by(Event.deletion_requested_at.asc())
+        .all()
+    )
+    
     pending_orgs = (
         Organization.query.filter_by(status=Organization.STATUS_PENDING)
         .order_by(Organization.submitted_at.asc(), Organization.created_at.asc())
         .all()
     )
+    
     approved_orgs = (
         Organization.query.filter_by(status=Organization.STATUS_APPROVED)
         .order_by(Organization.reviewed_at.desc(), Organization.created_at.desc())
         .all()
     )
+    
     rejected_orgs = (
         Organization.query.filter_by(status=Organization.STATUS_REJECTED)
         .order_by(Organization.reviewed_at.desc(), Organization.created_at.desc())
@@ -34,11 +43,13 @@ def index():
         .order_by(Announcement.submitted_at.asc(), Announcement.created_at.asc())
         .all()
     )
+    
     approved_announcements = (
         Announcement.query.filter_by(status=Announcement.STATUS_APPROVED)
         .order_by(Announcement.reviewed_at.desc(), Announcement.created_at.desc())
         .all()
     )
+    
     rejected_announcements = (
         Announcement.query.filter_by(status=Announcement.STATUS_REJECTED)
         .order_by(Announcement.reviewed_at.desc(), Announcement.created_at.desc())
@@ -120,6 +131,28 @@ def reject_announcement(announcement_id):
         flash(result)
     return redirect(url_for("moderation.index", section="announcements"))
 
+# event deletion 
+@moderation_bp.route("/events/<int:event_id>/approve-delete", methods=["POST"])
+@moderator_required
+def approve_event_deletion(event_id):
+    event = Event.query.get_or_404(event_id)
+    title = event.title
+    db.session.delete(event)
+    db.session.commit()
+    flash(f"Event '{title}' has been permanently deleted from the calendar.")
+    return redirect(url_for("moderation.index", section="events"))
+
+@moderation_bp.route("/events/<int:event_id>/dismiss-delete", methods=["POST"])
+@moderator_required
+def dismiss_event_deletion(event_id):
+    event = Event.query.get_or_404(event_id)
+    event.deletion_requested = False
+    event.deletion_reason = None
+    event.deletion_requested_at = None
+    db.session.commit()
+    flash(f"Deletion notice for '{event.title}' was dismissed. The event remains active.")
+    return redirect(url_for("moderation.index", section="events"))
+
 
 @moderation_bp.app_context_processor
 def inject_pending_orgs():
@@ -134,5 +167,24 @@ def inject_pending_orgs():
     return dict(
         pending_orgs_count=0,
         pending_announcements_count=0,
+        pending_moderation_count=0,
+    )
+
+@moderation_bp.app_context_processor
+def inject_pending_orgs():
+    if session.get("role") == "moderator" and "user_id" in session:
+        orgs_count = Organization.query.filter_by(status=Organization.STATUS_PENDING).count()
+        ann_count = Announcement.query.filter_by(status=Announcement.STATUS_PENDING).count()
+        events_del_count = Event.query.filter_by(deletion_requested=True).count()
+        return dict(
+            pending_orgs_count=orgs_count,
+            pending_announcements_count=ann_count,
+            pending_event_deletions_count=events_del_count,
+            pending_moderation_count=orgs_count + ann_count + events_del_count,
+        )
+    return dict(
+        pending_orgs_count=0,
+        pending_announcements_count=0,
+        pending_event_deletions_count=0,
         pending_moderation_count=0,
     )

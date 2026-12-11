@@ -1,8 +1,9 @@
 import json
 from flask          import Blueprint, render_template, request, session, redirect, url_for, flash, abort
-from models         import Organization, Announcement, PageView, OrgMembership
+from models         import Organization, Announcement, PageView, OrgMembership, Event
 from extensions     import db
-from sqlalchemy     import desc, or_
+from sqlalchemy     import desc, or_    
+from datetime       import datetime, timedelta, timezone
 
 home_bp = Blueprint("home", __name__)
 
@@ -16,6 +17,9 @@ def landing():
 def index():
     if not session.get("user_id"):
         return redirect(url_for("home.landing"))
+
+    manila_tz = timezone(timedelta(hours=8))
+    now = datetime.now(manila_tz).replace(tzinfo=None)
 
     search_query = request.args.get("search", "").strip()
     category_filter = request.args.get("category", "").strip()
@@ -52,10 +56,55 @@ def index():
         if org.category in categorized_orgs:
             categorized_orgs[org.category].append(org)
 
+    now = datetime.now()
+
+    events_query = Event.query.join(Organization).filter(
+        Organization.status == Organization.STATUS_APPROVED
+    )
+    if search_query:
+        events_query = events_query.filter(
+            or_(
+                Event.title.ilike(f"%{search_query}%"),
+                Event.description.ilike(f"%{search_query}%"),
+                Event.location.ilike(f"%{search_query}%"),
+                Organization.name.ilike(f"%{search_query}%"),
+            )
+        )
+    if category_filter and category_filter in Organization.VALID_CATEGORIES:
+        events_query = events_query.filter(Organization.category == category_filter)
+
+    all_events = events_query.order_by(Event.start_datetime.asc()).all()
+    current_events = [e for e in all_events if e.start_datetime <= now <= e.end_datetime]
+
+    category_colors = {
+        "curricular": "#003366",
+        "extra-curricular": "#e67e22",
+        "department": "#28a745",
+    }
+    calendar_events = [
+        {
+            "id": e.id,
+            "title": e.title,
+            "start": e.start_datetime.isoformat(),
+            "end": e.end_datetime.isoformat(),
+            "color": category_colors.get(e.organization.category, "#003366"),
+            "extendedProps": {
+                "orgName": e.organization.name,
+                "orgSlug": e.organization.slug,
+                "location": e.location or "TBA",
+                "description": e.description or "No description provided.",
+                "timeRange": f"{e.start_datetime.strftime('%b %d, %Y %I:%M %p')} – {e.end_datetime.strftime('%b %d, %Y %I:%M %p')}",
+                "deletionRequested": e.deletion_requested,
+            },
+        }
+        for e in all_events
+    ]
     return render_template(
-        "home.html", 
+        "home.html",
         recent_announcements=recent_announcements,
         categorized_orgs=categorized_orgs,
+        current_events=current_events,
+        calendar_events=calendar_events,
         search_query=search_query,
         category_filter=category_filter
     )
