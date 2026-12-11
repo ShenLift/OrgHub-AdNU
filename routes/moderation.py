@@ -65,6 +65,7 @@ def index():
         pending_announcements=pending_announcements,
         approved_announcements=approved_announcements,
         rejected_announcements=rejected_announcements,
+        deletion_events=deletion_events
     )
 
 
