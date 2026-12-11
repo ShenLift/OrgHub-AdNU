@@ -1,6 +1,6 @@
 import json
-from flask import Blueprint, render_template, request, session, redirect, url_for, abort
-from models import Organization, Announcement, PageView
+from flask import Blueprint, render_template, request, session, redirect, url_for, abort, flash
+from models import Organization, Announcement, PageView, OrgMembership
 from extensions import db
 from sqlalchemy import desc, or_
 
@@ -27,10 +27,7 @@ def index():
     )
 
     if search_query:
-        # Search Orgs by Name
         orgs_query = orgs_query.filter(Organization.name.ilike(f"%{search_query}%"))
-        
-        # Search Announcements by Title, Content, OR Org Name
         announcements_query = announcements_query.filter(
             or_(
                 Announcement.title.ilike(f"%{search_query}%"),
@@ -39,16 +36,13 @@ def index():
             )
         )
 
-    # Apply Category Filter
     if category_filter and category_filter in Organization.VALID_CATEGORIES:
         orgs_query = orgs_query.filter(Organization.category == category_filter)
         announcements_query = announcements_query.filter(Organization.category == category_filter)
 
-    # Fetch Results
     recent_announcements = announcements_query.order_by(desc(Announcement.created_at)).limit(10).all()
     filtered_orgs = orgs_query.all()
 
-    # Group orgs by category for the template
     categorized_orgs = {
         "curricular": [],
         "extra-curricular": [],
@@ -59,7 +53,7 @@ def index():
             categorized_orgs[org.category].append(org)
 
     return render_template(
-        "home.html", 
+        "home.html",
         recent_announcements=recent_announcements,
         categorized_orgs=categorized_orgs,
         search_query=search_query,
@@ -74,7 +68,7 @@ def public_org_page(slug):
     is_owner = session.get("role") == "org_admin" and session.get("user_id") == org.user_id
     if not org.is_approved and not (is_moderator or is_owner):
         abort(404)
-    
+
     org_links = []
     if org.links:
         try:
@@ -83,11 +77,18 @@ def public_org_page(slug):
             pass
 
     merch_search = request.args.get("merch_search", "").strip()
-    
+
     if merch_search:
         filtered_products = [p for p in org.products if merch_search.lower() in p.name.lower() or (p.description and merch_search.lower() in p.description.lower())]
     else:
         filtered_products = org.products
+
+    membership = None
+    if session.get("user_id"):
+        membership = OrgMembership.query.filter_by(
+            user_id=session["user_id"],
+            org_id=org.id
+        ).first()
 
     if org.is_approved:
         try:
@@ -97,7 +98,7 @@ def public_org_page(slug):
         except Exception as e:
             db.session.rollback()
             print(f"Failed to save PageView: {e}")
-    
+
     approved_announcements = sorted(
         [a for a in org.announcements if a.is_approved],
         key=lambda x: x.created_at,
@@ -105,10 +106,49 @@ def public_org_page(slug):
     )
 
     return render_template(
-        "org_page.html", 
-        org=org, 
-        org_links=org_links, 
-        products=filtered_products, 
+        "org_page.html",
+        org=org,
+        org_links=org_links,
+        products=filtered_products,
         announcements=approved_announcements,
-        merch_search=merch_search
+        merch_search=merch_search,
+        membership=membership
     )
+
+@home_bp.route("/org/<int:org_id>/join", methods=["POST"])
+def join_org(org_id):
+    if not session.get("user_id"):
+        flash("Please log in to join an organization.")
+        return redirect(url_for("auth.login"))
+
+    org = Organization.query.get_or_404(org_id)
+    if not org.is_approved:
+        abort(404)
+
+    if session.get("role") != "student":
+        flash("Only student accounts can join organizations.")
+        return redirect(url_for("home.public_org_page", slug=org.slug))
+
+    if org.category != "extra-curricular":
+        flash("You are automatically a member of your curricular and department organizations.")
+        return redirect(url_for("home.public_org_page", slug=org.slug))
+
+    existing = OrgMembership.query.filter_by(user_id=session["user_id"], org_id=org.id).first()
+    if existing:
+        if existing.status == "rejected":
+            existing.status = "pending"
+            db.session.commit()
+            flash("Membership application re-submitted!")
+        else:
+            flash("You already have an active or pending membership.")
+        return redirect(url_for("home.public_org_page", slug=org.slug))
+
+    new_membership = OrgMembership(
+        user_id=session["user_id"],
+        org_id=org.id,
+        status="pending"
+    )
+    db.session.add(new_membership)
+    db.session.commit()
+    flash(f"Application sent to {org.name}!")
+    return redirect(url_for("home.public_org_page", slug=org.slug))

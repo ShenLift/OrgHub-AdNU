@@ -5,6 +5,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _ssl_engine_options():
+    ca_path = os.path.join(os.path.dirname(__file__), "ca.pem")
+    if os.path.exists(ca_path):
+        return {"connect_args": {"ssl": {"ca": ca_path}}}
+    return {"connect_args": {"ssl": {}}}
+
+
 def _build_database_config():
     raw_url = (os.getenv("DATABASE_URL") or "").strip()
     ssl_required = (os.getenv("MYSQL_SSL") or "").strip().lower() in ("1", "true", "yes", "required")
@@ -23,7 +30,7 @@ def _build_database_config():
                 else:
                     filtered_query.append((key, value))
 
-            if parts.hostname and parts.hostname.endswith(".aivencloud.com"):
+            if parts.hostname and "aivencloud" in parts.hostname:
                 ssl_required = True
 
             raw_url = urlunsplit((
@@ -33,7 +40,7 @@ def _build_database_config():
                 urlencode(filtered_query),
                 parts.fragment,
             ))
-            engine_options = {"connect_args": {"ssl": {}}} if ssl_required else {}
+            engine_options = _ssl_engine_options() if ssl_required else {}
             return raw_url, engine_options
 
         return raw_url, {}
@@ -47,9 +54,9 @@ def _build_database_config():
         f"{os.getenv('MYSQL_PORT')}/"
         f"{os.getenv('MYSQL_DB')}"
     )
-    if mysql_host.endswith(".aivencloud.com"):
+    if "aivencloud" in mysql_host:
         ssl_required = True
-    engine_options = {"connect_args": {"ssl": {}}} if ssl_required else {}
+    engine_options = _ssl_engine_options() if ssl_required else {}
     return uri, engine_options
 
 
@@ -61,36 +68,3 @@ class Config:
     SQLALCHEMY_DATABASE_URI = _DB_URI
     SQLALCHEMY_ENGINE_OPTIONS = _ENGINE_OPTIONS
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-<<<<<<< HEAD
-=======
-
-    MYSQL_HOST = os.getenv("MYSQL_HOST", "")
-    
-    if "aivencloud" in MYSQL_HOST:
-        SQLALCHEMY_ENGINE_OPTIONS = {
-            "connect_args": {
-                "ssl": {
-                    "ca": os.path.join(os.path.dirname(__file__), "ca.pem")
-                }
-            }
-        }
-
-# import os
-# from dotenv import load_dotenv
-
-# load_dotenv()
-
-# class Config:
-#     SECRET_KEY = os.getenv("SECRET_KEY")
-
-#     SQLALCHEMY_DATABASE_URI = (
-#         f"mysql+pymysql://"
-#         f"{os.getenv('MYSQL_USER')}:"
-#         f"{os.getenv('MYSQL_PASSWORD')}@"
-#         f"{os.getenv('MYSQL_HOST')}:"
-#         f"{os.getenv('MYSQL_PORT')}/"
-#         f"{os.getenv('MYSQL_DB')}"
-#     )
-
-#     SQLALCHEMY_TRACK_MODIFICATIONS = False
->>>>>>> 92e368b1f0bc489d2557db2e045d83f5f39c5b0e

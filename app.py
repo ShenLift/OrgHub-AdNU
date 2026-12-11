@@ -9,10 +9,9 @@ from routes import register_blueprints
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
-    migrate = Migrate(app, db)
-
     db.init_app(app)
     bcrypt.init_app(app)
+    Migrate(app, db)
 
     register_blueprints(app)
     register_cli_commands(app)
@@ -31,6 +30,7 @@ def sync_database_schema():
             ("status", "VARCHAR(20) NOT NULL DEFAULT 'approved'"),
             ("adviser_name", "VARCHAR(150) NULL"),
             ("contact_email", "VARCHAR(120) NULL"),
+            ("contact_phone", "VARCHAR(20) NULL"),
             ("registration_notes", "TEXT NULL"),
             ("proof_document_url", "VARCHAR(255) NULL"),
             ("submitted_at", "DATETIME NULL"),
