@@ -1,10 +1,11 @@
-import json
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
-from extensions import db
-from utils.decorators import org_admin_required, approved_org_required
-from services.org_service import OrgService
-from services.order_service import OrderService
-from models import User, Organization, Product, Announcement, PageView, Order, OrgMembership
+import  json
+from    flask                   import Blueprint, render_template, request, redirect, url_for, flash, session
+from    utils.decorators        import org_admin_required, approved_org_required
+from    services.org_service    import OrgService
+from    services.order_service  import OrderService
+from    extensions              import db
+from    models                  import User, Organization, Product, Announcement, PageView, Order, OrgMembership, Event
+from    datetime                import datetime
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
 
@@ -309,6 +310,69 @@ def update_membership(membership_id, action):
 
     db.session.commit()
     return redirect(url_for('dashboard.members'))
+
+@dashboard_bp.route("/events")
+@approved_org_required
+def events():
+    user = User.query.get(session["user_id"])
+    org_events = Event.query.filter_by(org_id=user.organization.id).order_by(Event.start_datetime.desc()).all()
+    return render_template("dashboard/events.html", org=user.organization, events=org_events)
+
+@dashboard_bp.route("/events/create", methods=["POST"])
+@approved_org_required
+def create_event():
+    user = User.query.get(session["user_id"])
+    title = (request.form.get("title") or "").strip()
+    location = (request.form.get("location") or "").strip()
+    description = (request.form.get("description") or "").strip()
+    start_str = request.form.get("start_datetime")
+    end_str = request.form.get("end_datetime")
+
+    if not all([title, start_str, end_str]):
+        flash("Event title, start date/time, and end date/time are required.")
+        return redirect(url_for("dashboard.events"))
+
+    try:
+        start_dt = datetime.fromisoformat(start_str)
+        end_dt = datetime.fromisoformat(end_str)
+    except ValueError:
+        flash("Invalid date/time format.")
+        return redirect(url_for("dashboard.events"))
+
+    if end_dt <= start_dt:
+        flash("End date/time must be after the start date/time.")
+        return redirect(url_for("dashboard.events"))
+
+    new_event = Event(
+        org_id=user.organization.id,
+        title=title,
+        location=location,
+        description=description,
+        start_datetime=start_dt,
+        end_datetime=end_dt
+    )
+    db.session.add(new_event)
+    db.session.commit()
+    flash("Event added to the campus calendar!")
+    return redirect(url_for("dashboard.events"))
+
+@dashboard_bp.route("/events/<int:event_id>/request-delete", methods=["POST"])
+@approved_org_required
+def request_event_deletion(event_id):
+    user = User.query.get(session["user_id"])
+    event = Event.query.filter_by(id=event_id, org_id=user.organization.id).first_or_404()
+    reason = (request.form.get("reason") or "").strip()
+
+    if not reason:
+        flash("Please provide a reason for requesting event deletion.")
+        return redirect(url_for("dashboard.events"))
+
+    event.deletion_requested = True
+    event.deletion_reason = reason
+    event.deletion_requested_at = datetime.utcnow()
+    db.session.commit()
+    flash("Deletion notice submitted to moderators for review.")
+    return redirect(url_for("dashboard.events"))
 
 @dashboard_bp.app_context_processor
 def inject_pending_counts():

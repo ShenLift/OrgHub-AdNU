@@ -123,6 +123,68 @@
     {% endif %}
 </div>
 
+<!-- HAPPENING TODAY SECTION -->
+<div style="margin: 50px 0 30px;">
+    <h2 style="text-align: center; color: #003366; margin-bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+        <span style="display: inline-block; width: 12px; height: 12px; background: #dc2626; border-radius: 50%;"></span>
+        Happening Today
+    </h2>
+
+    {% if today_events %}
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px;">
+            {% for ev in today_events %}
+            {% set is_live = (ev.start_datetime <= now <= ev.end_datetime) %}
+            <div style="background: white; border-radius: 10px; padding: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.06); border-left: 5px solid {{ '#dc2626' if is_live else '#f59e0b' }};">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #e67e22; text-transform: uppercase;">{{ ev.organization.name }}</span>
+                    {% if is_live %}
+                        <span style="background: #fee2e2; color: #dc2626; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;">LIVE NOW</span>
+                    {% else %}
+                        <span style="background: #fef3c7; color: #b45309; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;">TODAY</span>
+                    {% endif %}
+                </div>
+                <h3 style="margin: 0 0 8px 0; color: #003366;">{{ ev.title }}</h3>
+                <p style="margin: 0 0 10px 0; color: #555; font-size: 14px;">{{ ev.description or 'No description provided.' }}</p>
+                <div style="font-size: 13px; color: #666;">
+                    <div><strong>Venue:</strong> {{ ev.location or 'TBA' }}</div>
+                    <div><strong>Schedule:</strong> {{ ev.start_datetime.strftime('%b %d, %I:%M %p') }} – {{ ev.end_datetime.strftime('%b %d, %I:%M %p') }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div style="background: white; padding: 25px; border-radius: 8px; text-align: center; color: #666; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            No campus events scheduled for today.
+        </div>
+    {% endif %}
+</div>
+
+<!-- CAMPUS EVENTS CALENDAR -->
+<div style="margin: 40px 0 50px;">
+    <h2 style="text-align: center; color: #003366; margin-bottom: 10px;">Campus Events Calendar</h2>
+    <div style="display: flex; justify-content: center; gap: 15px; margin-bottom: 20px; font-size: 13px;">
+        <span><span style="display:inline-block; width:10px; height:10px; background:#003366; border-radius:2px; margin-right:5px;"></span>Curricular</span>
+        <span><span style="display:inline-block; width:10px; height:10px; background:#e67e22; border-radius:2px; margin-right:5px;"></span>Extra-Curricular</span>
+        <span><span style="display:inline-block; width:10px; height:10px; background:#28a745; border-radius:2px; margin-right:5px;"></span>Department</span>
+    </div>
+    <div style="background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.06);">
+        <div id="campusCalendar"></div>
+    </div>
+</div>
+
+<!-- EVENT DETAIL MODAL -->
+<div id="eventDetailModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; padding: 20px;">
+    <div style="background: white; max-width: 500px; width: 100%; border-radius: 10px; padding: 25px; position: relative; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+        <button onclick="document.getElementById('eventDetailModal').style.display='none'" style="position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 22px; cursor: pointer; color: #666;">&times;</button>
+        <span id="evModalOrg" style="font-size: 12px; font-weight: 700; color: #e67e22; text-transform: uppercase;"></span>
+        <h2 id="evModalTitle" style="margin: 5px 0 10px; color: #003366;"></h2>
+        <p id="evModalTime" style="font-size: 13px; color: #555; margin-bottom: 6px;"></p>
+        <p id="evModalLocation" style="font-size: 13px; color: #555; margin-bottom: 15px;"></p>
+        <p id="evModalDesc" style="font-size: 14px; color: #333; line-height: 1.5; margin-bottom: 20px;"></p>
+        <a id="evModalOrgLink" href="#" style="display: inline-block; background: #003366; color: white; padding: 8px 16px; border-radius: 6px; font-size: 14px; font-weight: 600;">Visit Organization Page</a>
+    </div>
+</div>
+
 <h2 class="section-title">Student Organizations</h2>
 <div class="tab-container">
     <button class="tab-btn active" onclick="filterCategory('all', this)">All Orgs</button>
@@ -191,6 +253,35 @@
     
     window.onclick = e => { 
         if (e.target.id === 'announcementModal') closeModal(); 
+    }  
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const calendarEl = document.getElementById('campusCalendar');
+    if (calendarEl) {
+        const calendar = new FullCalendar.Calendar(calendarEl, {
+            initialView: 'dayGridMonth',
+            headerToolbar: {
+                left: 'prev,next today',
+                center: 'title',
+                right: 'dayGridMonth,listWeek'
+            },
+            events: {{ calendar_events | tojson }},
+            eventClick: function(info) {
+                const props = info.event.extendedProps;
+                document.getElementById('evModalOrg').innerText = props.orgName;
+                document.getElementById('evModalTitle').innerText = info.event.title;
+                document.getElementById('evModalTime').innerHTML = `<strong>When:</strong> ${props.timeRange}`;
+                document.getElementById('evModalLocation').innerHTML = `<strong>Where:</strong> ${props.location}`;
+                document.getElementById('evModalDesc').innerText = props.description;
+                document.getElementById('evModalOrgLink').href = `/org/${props.orgSlug}`;
+                document.getElementById('eventDetailModal').style.display = 'flex';
+            }
+        });
+        calendar.render();
     }
+});
 </script>
 {% endblock %}
